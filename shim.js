@@ -86,6 +86,11 @@
           if (listo && unsub) unsub();
         });
       },
+      // Cambios confirmados por el servidor (no lo del caché ni escrituras propias pendientes)
+      onSnapshot: function (cb) {
+        if (!ref) return function () {};
+        return FB.onSnapshot(ref, { includeMetadataChanges: true }, function (s) { if (!s.metadata.fromCache && !s.metadata.hasPendingWrites) cb(snapDoc(s)); }, function () {});
+      },
       set: function (d) { return FB.setDoc(ref, d); },
       update: function (d) { return FB.updateDoc(ref, d); },
       delete: function () { return ref ? FB.deleteDoc(ref) : Promise.resolve(); },

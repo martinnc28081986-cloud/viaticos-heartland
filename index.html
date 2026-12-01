@@ -338,7 +338,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--tx2)}
 </div>
 
 <script src="fb.bundle.js?v=29"></script>
-<script src="shim.js?v=38"></script>
+<script src="shim.js?v=39"></script>
 <script src="builders.js?v=29"></script>
 <script>
 // Si algún archivo de la app no llegó a bajar (mala señal), reintentar solo una vez y si no, ofrecer el botón
@@ -1394,6 +1394,16 @@ function precargarLibs() {
     var imp = await S.db.collection('importar').get();
     for (var k = 0; k < imp.docs.length; k++) { var dd = imp.docs[k]; await S.tkCol.doc(dd.id).set(dd.data()); await S.db.doc('importar/' + dd.id).delete(); }
   } catch (e) {}
+  // La config de arriba puede venir del caché (vieja si se cambió en otro dispositivo): se toma la del servidor cuando llega
+  if (S.cfgRef.onSnapshot) S.cfgRef.onSnapshot(function (c) {
+    if (!c.exists) return;
+    var d = c.data(), js = JSON.stringify(d);
+    if (js === S.cfgGuardada) return;
+    S.cfg = d; S.cfgGuardada = js;
+    if (d.sel !== undefined && rends().some(function (r) { return r.id === d.sel; })) S.sel = d.sel;
+    var R = rendSel(); if (!R || R.estado === 'rendida') soltarRendida();
+    render();
+  });
   S.tkCol.onSnapshot(function (snap) {
     // Con los datos guardados en el celular ya se puede usar la app; el servidor actualiza después
     if (!snap.metadata.fromCache || snap.docs.length) { clearTimeout(timer); $('boot').classList.add('hide'); precargarLibs(); }
