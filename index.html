@@ -952,9 +952,14 @@ $('cCeco').addEventListener('change', guardarCfg);
 $('btnRendida').onclick = function () {
   var R = rendSel(); if (!R) return;
   S.cfg = Object.assign({}, S.cfg, { rendiciones: rends().map(function (r) { return r.id === R.id ? Object.assign({}, r, { estado: r.estado === 'rendida' ? 'abierta' : 'rendida', rendidaEl: r.estado === 'rendida' ? null : hoyISO() }) : r; }) });
+  if (rendSel().estado === 'rendida') { soltarRendida(); guardarCfgYa(); setView('inicio'); return; }
   guardarCfgYa(); render();
-  if (rendSel().estado === 'rendida') note($('dlNote'), 'ok', '✓ Rendición marcada como rendida. Para la próxima andá a Rendiciones → Nueva.');
 };
+// Una rendición rendida deja de ser la activa: pasa a la abierta más reciente o a "Tenés todo rendido"
+function soltarRendida() {
+  var ab = rends().filter(function (r) { return r.estado !== 'rendida'; }).sort(function (a, b) { return a.hasta < b.hasta ? 1 : -1; })[0];
+  S.sel = ab ? ab.id : null; S.statMes = null;
+}
 function datosExport() {
   return { periodo: etiquetaRend(rendSel()), mes: mesActual(), tickets: ticketsMes().map(function (t) { return Object.assign({}, t); }), colaborador: $('cColab').value.trim(), motivo: motivoCompleto(), ceco: $('cCeco').value };
 }
@@ -1016,7 +1021,7 @@ async function enviarPorMail() {
     var cerro = false;
     if (R && R.estado !== 'rendida') {
       S.cfg = Object.assign({}, S.cfg, { rendiciones: rends().map(function (r) { return r.id === R.id ? Object.assign({}, r, { estado: 'rendida', rendidaEl: hoyISO() }) : r; }) });
-      guardarCfgYa(); cerro = true;
+      soltarRendida(); guardarCfgYa(); cerro = true;
     }
     render();
     note($('mailNote'), 'ok', '✓ Mail enviado a ' + esc(to) + ' con el Excel y el Word adjuntos.' + (cerro ? ' La rendición quedó cerrada (rendida).' : ''));
