@@ -202,17 +202,14 @@
     }
     partes.push('--' + bnd + '--', '');
     var raw = partes.join('\r\n');
+    // Endpoint JSON (el de "upload" lo bloquea el navegador por CORS: el mail salía pero la app veía "Failed to fetch").
+    var cuerpo = JSON.stringify({ raw: btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') });
     async function mandar(tk) {
-      try {
-        return await fetch('https://www.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'message/rfc822' }, body: raw });
-      } catch (e) {
-        // El pedido salió pero no llegó la respuesta (conexión cortada o respuesta bloqueada): Gmail pudo haberlo enviado igual.
-        var ei = new Error(String((e && e.message) || e)); ei.incierto = true; throw ei;
-      }
+      return fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: cuerpo });
     }
     var r = await mandar(await tokenGmail(false));
     if (r.status === 401 || r.status === 403) r = await mandar(await tokenGmail(true));
-    if (!r.ok) { var t = await r.text(); throw new Error('Gmail respondió ' + r.status + ': ' + t.slice(0, 160)); }
+    if (!r.ok) { var t = await r.text(); throw new Error(r.status === 413 ? 'los adjuntos son demasiado pesados para Gmail' : 'Gmail respondió ' + r.status + ': ' + t.slice(0, 160)); }
     return true;
   };
 

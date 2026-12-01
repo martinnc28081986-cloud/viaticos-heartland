@@ -338,7 +338,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--tx2)}
 </div>
 
 <script src="fb.bundle.js?v=29"></script>
-<script src="shim.js?v=37"></script>
+<script src="shim.js?v=38"></script>
 <script src="builders.js?v=29"></script>
 <script>
 // Si algún archivo de la app no llegó a bajar (mala señal), reintentar solo una vez y si no, ofrecer el botón
@@ -1022,10 +1022,6 @@ async function enviarPorMail() {
     note($('mailNote'), 'ok', '✓ Mail enviado a ' + esc(to) + ' con el Excel y el Word adjuntos.' + (cerro ? ' La rendición quedó cerrada (rendida).' : ''));
   } catch (e) {
     var m = String((e && (e.code || e.message)) || e);
-    if (e && e.incierto) {
-      note($('mailNote'), 'warn', 'El mail se mandó a Gmail pero no llegó la confirmación (la conexión se cortó o Google no respondió a tiempo). Casi seguro <b>salió igual</b>: fijate en ' + esc(to) + '. Si llegó, tocá <b>Marcar como rendida</b>; no lo vuelvas a enviar para no duplicarlo.');
-      return false;
-    }
     note($('mailNote'), 'err', (/popup-closed|cancelled-popup|user-cancelled/.test(m) ? 'Cancelaste el permiso de Google. Tocá de nuevo cuando quieras.' : /popup-blocked/.test(m) ? 'El navegador bloqueó la ventana de Google. Permití ventanas emergentes para este sitio y probá de nuevo.' : 'No se pudo enviar el mail: ' + esc(m)) + (navigator.canShare ? '<br>Mientras tanto usá <b>Compartir con otra app</b> → Gmail: la dirección queda copiada para pegarla en "Para".' : ''));
   } finally { btn.disabled = false; btn.innerHTML = html; }
   return ok;
