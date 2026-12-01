@@ -203,7 +203,12 @@
     partes.push('--' + bnd + '--', '');
     var raw = partes.join('\r\n');
     async function mandar(tk) {
-      return fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'message/rfc822' }, body: raw });
+      try {
+        return await fetch('https://www.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'message/rfc822' }, body: raw });
+      } catch (e) {
+        // El pedido salió pero no llegó la respuesta (conexión cortada o respuesta bloqueada): Gmail pudo haberlo enviado igual.
+        var ei = new Error(String((e && e.message) || e)); ei.incierto = true; throw ei;
+      }
     }
     var r = await mandar(await tokenGmail(false));
     if (r.status === 401 || r.status === 403) r = await mandar(await tokenGmail(true));
