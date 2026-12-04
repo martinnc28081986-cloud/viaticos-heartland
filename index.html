@@ -983,6 +983,9 @@ var cfgTimer = null;
 function guardarCfgYa() {
   clearTimeout(cfgTimer);
   if (!S.cfgRef) return;
+  // Hasta recibir la config del servidor no se escribe: la del caché del dispositivo puede estar vieja
+  // y pisaría cambios hechos en otro lado (ej.: una rendición marcada como rendida en la compu)
+  if (!S.cfgSync) { S.cfgPend = true; return; }
   var c = { colaborador: $('cColab').value.trim(), motivoBase: $('cMotivo').value.trim(), ceco: $('cCeco').value, mail: $('cMail').value.trim(), rendiciones: rends(), sel: S.sel || null, tcs: S.cfg.tcs || {}, topes: S.cfg.topes || {} };
   if (JSON.stringify(c) === S.cfgGuardada) return;
   S.cfg = c; S.cfgGuardada = JSON.stringify(c); S.cfgRef.set(c).catch(function () {});
@@ -1417,6 +1420,8 @@ function precargarLibs() {
   if (admin) { $('cCeco').value = '18 -  Sales'; $('cColab').value = 'CASTILLO MARTIN'; $('cMail').value = 'Martin.Castillo@heartlandfpg.com'; iniciarAdmin(); }
   S.cfgRef = S.db.doc('data/users/' + S.uid + '/config');
   S.tkCol = S.cfgRef.collection('tickets');
+  S.cfgSync = !S.cfgRef.onSnapshot;
+  setTimeout(function () { if (!S.cfgSync) { S.cfgSync = true; if (S.cfgPend) { S.cfgPend = false; guardarCfgYa(); } } }, 15000);
   var timer = setTimeout(function () { note($('boot'), 'warn', 'Tarda en conectar… los datos pueden no estar al día.'); }, 10000);
   try {
     var c = await S.cfgRef.get();
@@ -1437,15 +1442,17 @@ function precargarLibs() {
   } catch (e) {}
   // La config de arriba puede venir del caché (vieja si se cambió en otro dispositivo): se toma la del servidor cuando llega
   if (S.cfgRef.onSnapshot) S.cfgRef.onSnapshot(function (c) {
-    if (!c.exists) return;
+    var primera = !S.cfgSync, pend = S.cfgPend; S.cfgSync = true; S.cfgPend = false;
+    if (!c.exists) { if (pend) guardarCfgYa(); return; }
     var d = c.data(), js = JSON.stringify(d);
-    if (js === S.cfgGuardada) return;
+    if (js === S.cfgGuardada) { if (pend) guardarCfgYa(); return; }
     var antes = rendSel(), estabaRendida = antes && antes.estado === 'rendida';
     S.cfg = d; S.cfgGuardada = js;
     if (d.sel !== undefined && rends().some(function (r) { return r.id === d.sel; })) S.sel = d.sel;
     // Solo se suelta si la activa desapareció o si recién la marcaron como rendida (en otro dispositivo).
     // Una rendición rendida que el usuario eligió a propósito para mirarla se respeta.
     var R = rendSel(); if (!R || (R.estado === 'rendida' && antes && antes.id === R.id && !estabaRendida)) soltarRendida();
+    if (primera) { if (S.cfg.colaborador) $('cColab').value = S.cfg.colaborador; if (S.cfg.motivoBase) $('cMotivo').value = S.cfg.motivoBase; if (S.cfg.ceco) $('cCeco').value = S.cfg.ceco; if (S.cfg.mail) $('cMail').value = S.cfg.mail; S.selInicial = false; asegurarRendiciones(); }
     render();
   });
   S.tkCol.onSnapshot(function (snap) {
