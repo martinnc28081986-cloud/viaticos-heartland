@@ -1440,9 +1440,12 @@ function precargarLibs() {
     if (!c.exists) return;
     var d = c.data(), js = JSON.stringify(d);
     if (js === S.cfgGuardada) return;
+    var antes = rendSel(), estabaRendida = antes && antes.estado === 'rendida';
     S.cfg = d; S.cfgGuardada = js;
     if (d.sel !== undefined && rends().some(function (r) { return r.id === d.sel; })) S.sel = d.sel;
-    var R = rendSel(); if (!R || R.estado === 'rendida') soltarRendida();
+    // Solo se suelta si la activa desapareció o si recién la marcaron como rendida (en otro dispositivo).
+    // Una rendición rendida que el usuario eligió a propósito para mirarla se respeta.
+    var R = rendSel(); if (!R || (R.estado === 'rendida' && antes && antes.id === R.id && !estabaRendida)) soltarRendida();
     render();
   });
   S.tkCol.onSnapshot(function (snap) {
