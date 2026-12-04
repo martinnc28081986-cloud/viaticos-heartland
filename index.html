@@ -988,14 +988,32 @@ function guardarCfgYa() {
   if (!S.cfgSync) { S.cfgPend = true; return; }
   var c = { colaborador: $('cColab').value.trim(), motivoBase: $('cMotivo').value.trim(), ceco: $('cCeco').value, mail: $('cMail').value.trim(), rendiciones: rends(), sel: S.sel || null, tcs: S.cfg.tcs || {}, topes: S.cfg.topes || {} };
   if (JSON.stringify(c) === S.cfgGuardada) return;
-  S.cfg = c; S.cfgGuardada = JSON.stringify(c); S.cfgRef.set(c).catch(function () {});
+  var est = S.cfg.estados;
+  S.cfg = Object.assign({}, c, est ? { estados: est } : {}); S.cfgGuardada = JSON.stringify(c);
+  // update (no set): así no se borra el campo 'estados', que se escribe aparte y manda sobre rendiciones[].estado
+  S.cfgRef.update(c).catch(function () { S.cfgRef.set(c).catch(function () {}); });
+}
+// El estado de cada rendición (abierta/rendida) se guarda además en su propio campo 'estados.<id>'.
+// Ese campo solo se escribe al marcar/reabrir, así un dispositivo con datos viejos no lo puede pisar.
+function aplicarEstados(c) {
+  if (c && c.estados && Array.isArray(c.rendiciones)) c.rendiciones = c.rendiciones.map(function (r) {
+    var e = c.estados[r.id]; return e && e.estado ? Object.assign({}, r, { estado: e.estado, rendidaEl: e.rendidaEl || null }) : r;
+  });
+  return c;
+}
+function marcarEstado(id, estado) {
+  var e = { estado: estado, rendidaEl: estado === 'rendida' ? hoyISO() : null, ts: new Date().toISOString() }, est = Object.assign({}, S.cfg.estados || {});
+  est[id] = e;
+  S.cfg = Object.assign({}, S.cfg, { estados: est, rendiciones: rends().map(function (r) { return r.id === id ? Object.assign({}, r, { estado: e.estado, rendidaEl: e.rendidaEl }) : r; }) });
+  var u = {}; u['estados.' + id] = e;
+  S.cfgRef.update(u).catch(function () {});
 }
 function guardarCfg() { clearTimeout(cfgTimer); cfgTimer = setTimeout(guardarCfgYa, 700); }
 ['cColab', 'cMotivo', 'cMail'].forEach(function (id) { $(id).addEventListener('input', function () { guardarCfg(); $('motivoPrev').textContent = motivoCompleto(); if (id === 'cColab') { $('nXlsx').textContent = nombreArch('xlsx'); $('nDocx').textContent = nombreArch('docx'); } }); });
 $('cCeco').addEventListener('change', guardarCfg);
 $('btnRendida').onclick = function () {
   var R = rendSel(); if (!R) return;
-  S.cfg = Object.assign({}, S.cfg, { rendiciones: rends().map(function (r) { return r.id === R.id ? Object.assign({}, r, { estado: r.estado === 'rendida' ? 'abierta' : 'rendida', rendidaEl: r.estado === 'rendida' ? null : hoyISO() }) : r; }) });
+  marcarEstado(R.id, R.estado === 'rendida' ? 'abierta' : 'rendida');
   if (rendSel().estado === 'rendida') { soltarRendida(); guardarCfgYa(); setView('inicio'); return; }
   guardarCfgYa(); render();
 };
@@ -1064,7 +1082,7 @@ async function enviarPorMail() {
     ok = true;
     var cerro = false;
     if (R && R.estado !== 'rendida') {
-      S.cfg = Object.assign({}, S.cfg, { rendiciones: rends().map(function (r) { return r.id === R.id ? Object.assign({}, r, { estado: 'rendida', rendidaEl: hoyISO() }) : r; }) });
+      marcarEstado(R.id, 'rendida');
       soltarRendida(); guardarCfgYa(); cerro = true;
     }
     render();
@@ -1426,7 +1444,7 @@ function precargarLibs() {
   try {
     var c = await S.cfgRef.get();
     if (c.exists) {
-      S.cfg = c.data();
+      S.cfg = aplicarEstados(c.data());
       if (S.cfg.colaborador) $('cColab').value = S.cfg.colaborador;
       if (S.cfg.motivoBase) $('cMotivo').value = S.cfg.motivoBase;
       if (S.cfg.ceco) $('cCeco').value = S.cfg.ceco;
@@ -1447,7 +1465,7 @@ function precargarLibs() {
     var d = c.data(), js = JSON.stringify(d);
     if (js === S.cfgGuardada) { if (pend) guardarCfgYa(); return; }
     var antes = rendSel(), estabaRendida = antes && antes.estado === 'rendida';
-    S.cfg = d; S.cfgGuardada = js;
+    S.cfg = aplicarEstados(d); S.cfgGuardada = js;
     if (d.sel !== undefined && rends().some(function (r) { return r.id === d.sel; })) S.sel = d.sel;
     // Solo se suelta si la activa desapareció o si recién la marcaron como rendida (en otro dispositivo).
     // Una rendición rendida que el usuario eligió a propósito para mirarla se respeta.
