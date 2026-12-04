@@ -49,7 +49,7 @@
   function ars(t) { var tc = (t.moneda && t.moneda !== 'ARS') ? Number(t.tc) || 0 : 1; return round2((Number(t.importe) || 0) * tc); }
   function fechaAR(iso) { if (!iso) return ''; var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
   function isoToDate(iso) { var p = iso.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); }
-  function nombreArchivo(mes, ext) { var p = mes.split('-'); return 'Gastos_Martin_Castillo_' + MESES[Number(p[1]) - 1] + p[0].slice(2) + '.' + ext; }
+  function nombreArchivo(mes, ext, persona) { var p = mes.split('-'); return 'Gastos_' + (persona ? persona + '_' : '') + MESES[Number(p[1]) - 1] + p[0].slice(2) + '.' + ext; }
 
   // Agrupa por concepto y moneda, en el orden de GRUPOS
   function agrupar(tickets) {

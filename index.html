@@ -341,7 +341,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--tx2)}
 
 <script src="fb.bundle.js?v=29"></script>
 <script src="shim.js?v=39"></script>
-<script src="builders.js?v=29"></script>
+<script src="builders.js?v=30"></script>
 <script>
 // Si algún archivo de la app no llegó a bajar (mala señal), reintentar solo una vez y si no, ofrecer el botón
 if (!window.Builders || !window.FB || !window.claude) {
@@ -397,11 +397,19 @@ function enRend(t, r) { return t.rend ? t.rend === r.id : ('m-' + t.mes) === r.i
 function ticketsDe(r) { return r ? S.tickets.filter(function (t) { return enRend(t, r); }) : []; }
 function ticketsMes() { return ticketsDe(rendSel()); }
 function totalArs(ts) { return B.round2(ts.reduce(function (s, t) { return s + B.ars(t); }, 0)); }
+// "CASTILLO MARTIN" -> "Martin_Castillo" (la planilla pide APELLIDO NOMBRE; el archivo va Nombre_Apellido)
+function personaArch() {
+  var w = ($('cColab').value || (S.cfg && S.cfg.colaborador) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean)
+    .map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase(); });
+  return w.length > 1 ? w.slice(1).concat(w[0]).join('_') : (w[0] || '');
+}
 function nombreArch(ext) {
-  var r = rendSel(); if (!r || esMesCompleto(r)) return B.nombreArchivo(mesActual(), ext);
+  var r = rendSel(); if (!r || esMesCompleto(r)) return B.nombreArchivo(mesActual(), ext, personaArch());
   var M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var f = function (iso) { var p = iso.split('-'); return Number(p[2]) + M[Number(p[1]) - 1]; };
-  return 'Gastos_Martin_Castillo_' + f(r.desde) + '-' + f(r.hasta) + r.hasta.slice(2, 4) + '.' + ext;
+  var pa = personaArch();
+  return 'Gastos_' + (pa ? pa + '_' : '') + f(r.desde) + '-' + f(r.hasta) + r.hasta.slice(2, 4) + '.' + ext;
 }
 function asegurarRendiciones() {
   var lista = rends().slice(), ids = {}, cambio = false;
@@ -980,7 +988,7 @@ function guardarCfgYa() {
   S.cfg = c; S.cfgGuardada = JSON.stringify(c); S.cfgRef.set(c).catch(function () {});
 }
 function guardarCfg() { clearTimeout(cfgTimer); cfgTimer = setTimeout(guardarCfgYa, 700); }
-['cColab', 'cMotivo', 'cMail'].forEach(function (id) { $(id).addEventListener('input', function () { guardarCfg(); $('motivoPrev').textContent = motivoCompleto(); }); });
+['cColab', 'cMotivo', 'cMail'].forEach(function (id) { $(id).addEventListener('input', function () { guardarCfg(); $('motivoPrev').textContent = motivoCompleto(); if (id === 'cColab') { $('nXlsx').textContent = nombreArch('xlsx'); $('nDocx').textContent = nombreArch('docx'); } }); });
 $('cCeco').addEventListener('change', guardarCfg);
 $('btnRendida').onclick = function () {
   var R = rendSel(); if (!R) return;
@@ -1419,7 +1427,7 @@ function precargarLibs() {
       if (S.cfg.ceco) $('cCeco').value = S.cfg.ceco;
       if (S.cfg.mail) $('cMail').value = S.cfg.mail;
       S.sel = S.cfg.sel || null; S.cfgGuardada = JSON.stringify(S.cfg);
-      var ini = (S.cfg.colaborador || 'MC').split(/\s+/).map(function (w) { return w.charAt(0); }).reverse().join('').slice(0, 2);
+      var ini = (S.cfg.colaborador || '').split(/\s+/).map(function (w) { return w.charAt(0); }).reverse().join('').slice(0, 2);
       $('avatar').textContent = ini;
     } else if (!admin) mostrarOnb();
   } catch (e) {}
