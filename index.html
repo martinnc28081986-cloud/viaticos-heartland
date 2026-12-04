@@ -1453,6 +1453,7 @@ function precargarLibs() {
     // Una rendición rendida que el usuario eligió a propósito para mirarla se respeta.
     var R = rendSel(); if (!R || (R.estado === 'rendida' && antes && antes.id === R.id && !estabaRendida)) soltarRendida();
     if (primera) { if (S.cfg.colaborador) $('cColab').value = S.cfg.colaborador; if (S.cfg.motivoBase) $('cMotivo').value = S.cfg.motivoBase; if (S.cfg.ceco) $('cCeco').value = S.cfg.ceco; if (S.cfg.mail) $('cMail').value = S.cfg.mail; S.selInicial = false; asegurarRendiciones(); }
+    if (S.view === 'nuevo') llenarRendSel($('fRend').value);
     render();
   });
   S.tkCol.onSnapshot(function (snap) {
