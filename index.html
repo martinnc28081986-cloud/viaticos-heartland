@@ -305,6 +305,8 @@ details summary{cursor:pointer;font-size:13px;color:var(--tx2)}
         <div class="frow hide" id="rowArs"><label>En pesos</label><span style="flex:1"></span><b id="fArs" class="amt">$ 0,00</b></div>
         <div class="frow"><label for="fFecha">Fecha</label><input type="date" id="fFecha"></div>
         <div class="frow"><label for="fProv">Proveedor</label><input type="text" id="fProv" placeholder="YPF Ruta 2"></div>
+        <div class="frow" id="rowRend"><label for="fRend">Rendición</label><select id="fRend"></select></div>
+        <div class="note warn hide" id="rendNote" style="margin-top:8px"></div>
         <div class="frow hide" id="rowKm"><label for="fKm">Km del auto</label><input type="text" inputmode="numeric" id="fKm" placeholder="Lo que marca el tablero"></div>
         <div class="frow hide" id="rowLt"><label for="fLitros">Litros</label><input type="text" inputmode="decimal" id="fLitros" placeholder="0,00"></div>
       </div>
@@ -707,7 +709,7 @@ async function leerTicket() {
     if (r && r.importe != null && !isNaN(Number(r.importe))) { leidos.push('importe'); if (libre('fImporte')) $('fImporte').value = B.fmtNum(r.importe); }
     if (r && r.moneda && B.MONEDAS.some(function (m) { return m.code === r.moneda; }) && libre('fMoneda')) { $('fMoneda').value = r.moneda; if (r.moneda !== 'ARS') leidos.push('moneda ' + r.moneda); }
     if (r && r.grupo && B.PRINCIPALES.some(function (g) { return g.id === r.grupo; }) && !S.grupo) { S.grupo = r.grupo; renderChips(); }
-    actualizarMoneda();
+    actualizarMoneda(); chequearRend();
     if (leidos.length) note($('readNote'), 'ok', '✓ Leído del ticket (' + leidos.join(', ') + '). Revisá los datos antes de guardar. <span style="opacity:.6;font-size:11px">[' + (window.ultimoModeloIA || '') + ']</span>' + ($('fMoneda').value !== 'ARS' && !parseNum($('fTc').value) ? ' Completá el tipo de cambio.' : ''));
     else note($('readNote'), 'warn', 'No pude leer los datos. Completalos a mano.');
   } catch (e) {
@@ -723,29 +725,59 @@ async function leerTicket() {
   }
 }
 ['fFecha', 'fImporte', 'fProv', 'fTc', 'fKm', 'fLitros'].forEach(function (id) { $(id).addEventListener('input', function () { this.dataset.touched = '1'; }); });
+/* ---------- rendición de cada gasto (se puede pasar a otra) ---------- */
+function llenarRendSel(id) {
+  var lista = rends().slice().sort(function (a, b) {
+    var ea = a.estado === 'rendida' ? 1 : 0, eb = b.estado === 'rendida' ? 1 : 0;
+    return ea !== eb ? ea - eb : (a.hasta < b.hasta ? 1 : -1);
+  });
+  $('fRend').innerHTML = lista.length ? lista.map(function (r) {
+    return '<option value="' + esc(r.id) + '">' + esc(etiquetaRend(r)) + (r.estado === 'rendida' ? ' (rendida)' : '') + '</option>';
+  }).join('') : '<option value="">Sin rendición</option>';
+  if (id && lista.some(function (r) { return r.id === id; })) $('fRend').value = id;
+  chequearRend();
+}
+function rendPorId(id) { return rends().filter(function (r) { return r.id === id; })[0] || null; }
+function chequearRend() {
+  var n = $('rendNote'), r = rendPorId($('fRend').value), f = $('fFecha').value, msg = '';
+  if (r && f && (f < r.desde || f > r.hasta)) {
+    var otra = rends().filter(function (x) { return x.estado !== 'rendida' && x.id !== r.id && f >= x.desde && f <= x.hasta; })[0];
+    msg = 'La fecha ' + B.fechaAR(f) + ' queda fuera de ' + esc(etiquetaRend(r)) + '.' +
+      (otra ? ' <button class="lnk" id="pasarRend">Pasarlo a ' + esc(etiquetaRend(otra)) + '</button>' : '');
+    n.innerHTML = msg; n.classList.remove('hide');
+    var b = $('pasarRend'); if (b) b.onclick = function () { $('fRend').value = otra.id; $('fRend').dataset.touched = '1'; chequearRend(); };
+  } else if (r && r.estado === 'rendida' && S.editId && r.id !== S.rendOrig) {
+    n.innerHTML = 'Ojo: ' + esc(etiquetaRend(r)) + ' ya está marcada como rendida.'; n.classList.remove('hide');
+  } else { n.classList.add('hide'); n.innerHTML = ''; }
+}
+$('fRend').addEventListener('change', function () { this.dataset.touched = '1'; chequearRend(); });
+$('fFecha').addEventListener('change', chequearRend);
 function resetForm() {
-  S.blob = null; S.dims = null; S.editId = null; S.grupo = null;
+  S.blob = null; S.dims = null; S.editId = null; S.grupo = null; S.rendOrig = null;
   if (S.readCtl) S.readCtl.abort();
   $('preview').classList.add('hide'); $('preview').removeAttribute('src'); $('picker').classList.remove('hide'); $('otraFoto').classList.add('hide'); $('btnLeer').classList.add('hide'); $('btnScan').classList.add('hide'); S.fotoV = null;
   S.dupOk = false;
   ['fFecha', 'fImporte', 'fProv', 'fTc', 'fKm', 'fLitros'].forEach(function (id) { $(id).value = ''; delete $(id).dataset.touched; });
   $('fMoneda').value = 'ARS'; delete $('fMoneda').dataset.touched;
+  llenarRendSel(S.sel); delete $('fRend').dataset.touched;
   ['readNote', 'formErr', 'borrar'].forEach(function (id) { $(id).classList.add('hide'); });
   $('nTitulo').textContent = 'Nuevo gasto'; $('guardar').textContent = 'Guardar gasto'; $('lastSaved').textContent = '';
   actualizarMoneda(); renderChips();
 }
 function editar(t) {
-  resetForm(); S.editId = t.id; S.grupo = t.grupo;
+  resetForm(); S.editId = t.id; S.grupo = t.grupo; S.rendOrig = t.rend || (t.mes ? 'm-' + t.mes : null);
   $('fFecha').value = t.fecha || ''; $('fImporte').value = B.fmtNum(t.importe); $('fProv').value = t.proveedor || ''; $('fKm').value = t.km ? B.fmtNum(t.km, 0) : ''; $('fLitros').value = t.litros ? B.fmtNum(t.litros) : '';
   $('fMoneda').value = t.moneda || 'ARS'; $('fTc').value = t.moneda && t.moneda !== 'ARS' && t.tc ? B.fmtNum(t.tc) : '';
   ['fFecha', 'fImporte', 'fProv', 'fTc', 'fMoneda', 'fKm', 'fLitros'].forEach(function (id) { $(id).dataset.touched = '1'; });
+  llenarRendSel(t.rend || (t.mes ? 'm-' + t.mes : S.sel)); $('fRend').dataset.touched = '1'; chequearRend();
   if (t.assetId) fotoDe(t).then(function (u) { if (u) mostrarFoto(u); });
   $('nTitulo').textContent = 'Editar gasto'; $('guardar').textContent = 'Guardar cambios'; $('borrar').classList.remove('hide');
   actualizarMoneda(); renderChips(); setView('nuevo', S.view === 'nuevo' ? S.back : S.view);
 }
 $('guardar').addEventListener('click', async function () {
   var imp = parseNum($('fImporte').value), fecha = $('fFecha').value, mon = $('fMoneda').value, tc = mon === 'ARS' ? 1 : parseNum($('fTc').value);
-  var err = !S.editId && !rendSel() ? 'Primero creá una rendición (pestaña Rendiciones → Nueva).' : !S.blob && !S.editId ? 'Sacá o subí la foto del ticket.' : !fecha ? 'Falta la fecha.' :
+  var rendDest = $('fRend').value || (S.editId ? null : S.sel);
+  var err = !S.editId && !rendDest ? 'Primero creá una rendición (pestaña Rendiciones → Nueva).' : !S.blob && !S.editId ? 'Sacá o subí la foto del ticket.' : !fecha ? 'Falta la fecha.' :
     !(imp > 0) ? 'Falta el importe (ej: 98450,00).' : !(tc > 0) ? 'Falta el tipo de cambio: cuántos pesos vale 1 ' + mon + '.' : !S.grupo ? 'Elegí el concepto.' : '';
   if (err) { note($('formErr'), 'err', err); return; }
   if (!S.editId && !S.dupOk) {
@@ -760,15 +792,16 @@ $('guardar').addEventListener('click', async function () {
     if (S.editId) {
       var old = S.tickets.filter(function (t) { return t.id === S.editId; })[0] || {};
       if (!old.rend && old.mes) data.rend = 'm-' + old.mes;
+      if (rendDest) data.rend = rendDest;
       if (S.blob) { var a2 = await S.assets.upload(S.blob); data.assetId = a2.id; data.w = S.dims.w; data.h = S.dims.h; }
       await S.tkCol.doc(S.editId).update(data);
       if (S.blob && old.assetId) S.assets.delete(old.assetId).catch(function () {});
       resetForm(); setView(S.back || 'gastos');
     } else {
       var a = await S.assets.upload(S.blob);
-      data.assetId = a.id; data.w = S.dims.w; data.h = S.dims.h; data.rend = S.sel; data.creado = new Date().toISOString();
+      data.assetId = a.id; data.w = S.dims.w; data.h = S.dims.h; data.rend = rendDest; data.creado = new Date().toISOString();
       await S.tkCol.add(data);
-      var msg = 'Guardado: ' + B.grupoDe(data.grupo).label + ' · ' + B.money(data.importe, mon) + '. Podés cargar el siguiente.';
+      var msg = 'Guardado: ' + B.grupoDe(data.grupo).label + ' · ' + B.money(data.importe, mon) + (rendDest !== S.sel && rendPorId(rendDest) ? ' en ' + etiquetaRend(rendPorId(rendDest)) : '') + '. Podés cargar el siguiente.';
       resetForm(); $('lastSaved').textContent = msg;
     }
   } catch (e) {
